@@ -25,6 +25,8 @@
 -keep class zm.co.dhwinride.core.data.dto.** { *; }
 
 # Runtime-discovered networking and Supabase integrations.
+-keep class com.mapbox.** { *; }
+-dontwarn com.mapbox.**
 -keep class io.ktor.** { *; }
 -dontwarn io.ktor.**
 -keep class okhttp3.** { *; }

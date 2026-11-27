@@ -63,6 +63,7 @@ data class PassengerUiState(
     val pilotServiceMessage: String = "Checking service availability…",
     val ridersAvailable: Boolean? = null,
     val service24x7: Boolean = false,
+    val dispatchRadiusMeters: Int = 0,
 )
 
 class PassengerViewModel(
@@ -231,6 +232,7 @@ class PassengerViewModel(
                     pilotServiceMessage = message,
                     ridersAvailable = status.ridersAvailable,
                     service24x7 = status.service24x7,
+                    dispatchRadiusMeters = status.dispatchRadiusMeters,
                     fareEstimate = if (bookingAvailable) current.fareEstimate else FareEstimate(),
                     errorMessage = if (bookingAvailable) current.errorMessage else null,
                 )

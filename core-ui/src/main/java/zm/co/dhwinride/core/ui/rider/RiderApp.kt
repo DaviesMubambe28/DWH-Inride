@@ -90,6 +90,7 @@ import zm.co.dhwinride.core.ui.ScreenTitle
 import zm.co.dhwinride.core.ui.SecondaryButton
 import zm.co.dhwinride.core.ui.StatusPill
 import zm.co.dhwinride.core.ui.signOutAppSession
+import zm.co.dhwinride.core.ui.maskedPickupPin
 import kotlinx.coroutines.launch
 
 @Composable
@@ -384,11 +385,19 @@ private fun ArrivalScreen(trip: Trip?, onContinue: () -> Unit, cancelling: Boole
 @Composable
 private fun RiderPinScreen(trip: Trip?, pin: String, onKey: (String) -> Unit, cancelling: Boolean, onCancel: (String) -> Unit) {
     val passenger = trip?.passenger
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Spacer(Modifier.height(32.dp))
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Spacer(Modifier.height(8.dp))
         ScreenTitle("Verify passenger PIN", "Ask ${passenger?.name ?: "passenger"} for the 4-digit PIN")
         Surface(color = Color.White, shape = RoundedCornerShape(18.dp), shadowElevation = 3.dp) {
-            Text(if (pin.isEmpty()) "––––" else pin, fontSize = 36.sp, fontWeight = FontWeight.Black, color = DhwNavy, modifier = Modifier.padding(horizontal = 24.dp, vertical = 24.dp))
+            Text(
+                maskedPickupPin(pin),
+                fontSize = 36.sp,
+                fontWeight = FontWeight.Black,
+                color = DhwNavy,
+                modifier = Modifier
+                    .semantics { contentDescription = "${pin.length.coerceIn(0, 4)} of 4 PIN digits entered" }
+                    .padding(horizontal = 28.dp, vertical = 20.dp),
+            )
         }
         listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("⌫", "0", "✓")).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

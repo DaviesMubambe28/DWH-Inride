@@ -3,7 +3,7 @@
 import {
   Activity, AlertTriangle, BarChart3, Bike, CircleDollarSign,
   ClipboardCheck, Clock3, LayoutDashboard, LogOut, Map as MapIcon, Menu, RefreshCw,
-  Search, ShieldAlert, UserCog, Users, X,
+  Search, ShieldAlert, Trash2, UserCog, Users, X,
 } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -18,7 +18,7 @@ import { getSupabaseBrowserClient, getSupabaseConfig } from "@/lib/supabase";
 type Section = "overview" | "verification" | "live" | "finance" | "fees" | "incidents" | "analytics" | "roles";
 type Tone = "green" | "orange" | "blue" | "red" | "slate";
 type ApprovalStatus = "pending" | "approved" | "rejected";
-type Profile = { id: string; role: "passenger" | "rider" | "admin"; full_name: string; phone_number: string; is_online: boolean; rating: number; total_trips: number; approval_status: ApprovalStatus | null };
+type Profile = { id: string; role: "passenger" | "rider" | "admin"; full_name: string; phone_number: string; is_online: boolean; rating: number; total_trips: number; approval_status: ApprovalStatus | null; removed_at: string | null };
 type Trip = { id: string; passenger_id: string; rider_id: string | null; status: string; pickup_address: string; dropoff_address: string; fare_amount: number | null; payment_method: string; payment_status: string; created_at: string; completed_at: string | null };
 type RiderDocument = { id: string; rider_id: string; document_type: string; storage_url: string; verification_status: string; submitted_at: string };
 type TripLocation = { id: number; trip_id: string; rider_id: string; lat: number; lng: number; recorded_at: string };
@@ -179,7 +179,7 @@ function OperationsDashboard({ user }: { user: User }) {
     const client = getSupabaseBrowserClient(); if (!client || !user) return;
     const version = ++loadVersion.current;
     return Promise.all([
-        client.from("profiles").select("id,role,full_name,phone_number,is_online,rating,total_trips,approval_status").order("created_at", { ascending: false }),
+        client.from("profiles").select("id,role,full_name,phone_number,is_online,rating,total_trips,approval_status,removed_at").is("removed_at", null).order("created_at", { ascending: false }),
         client.from("authorized_trip_details").select("id,passenger_id,rider_id,status,pickup_address,dropoff_address,fare_amount,payment_method,payment_status,created_at,completed_at").order("created_at", { ascending: false }).limit(500),
         client.from("rider_documents").select("id,rider_id,document_type,storage_url,verification_status,submitted_at").order("submitted_at", { ascending: false }),
         client.from("trip_locations").select("id,trip_id,rider_id,lat,lng,recorded_at").order("recorded_at", { ascending: false }).limit(500),
@@ -277,7 +277,7 @@ function OperationsDashboard({ user }: { user: User }) {
         {section === "fees" ? <ServiceFeeManagement riders={data.serviceFeeRiders} payments={data.serviceFeePayments} config={data.serviceFeeConfig} available={data.serviceFeesAvailable} onChanged={refresh} /> : null}
         {section === "incidents" ? <IncidentManagement incidents={data.incidents} available={data.incidentsAvailable} onChanged={refresh} trips={data.trips.map((trip) => ({ id: trip.id, label: `${trip.id.slice(0, 8)} · ${trip.pickup_address} to ${trip.dropoff_address}` }))} people={data.profiles.map((profile) => ({ id: profile.id, label: `${profile.full_name} · ${profile.role}` }))} admins={data.profiles.filter((profile) => profile.role === "admin").map((profile) => ({ id: profile.id, label: profile.full_name }))} /> : null}
         {section === "analytics" ? <Analytics trips={data.trips} /> : null}
-        {section === "roles" ? <Roles profiles={data.profiles} /> : null}
+        {section === "roles" ? <Roles profiles={data.profiles} currentUserId={user.id} onRemoved={refresh} /> : null}
       </div>
     </main>
   </div>;
@@ -339,7 +339,23 @@ function Analytics({ trips }: { trips: Trip[] }) {
   return <section className="panel"><PanelHeader title="Trips by status" subtitle="Calculated from current database rows" />{byStatus.length === 0 ? <EmptyState title="No analytics yet" detail="Reports populate after real trips are created." /> : byStatus.map(([status, count]) => <div className="health-row" key={status}><span><strong>{status.replaceAll("_", " ")}</strong><b>{count}</b></span><div className="progress-track"><i style={{ width: `${Math.round(count / trips.length * 100)}%` }} /></div></div>)}</section>;
 }
 
-function Roles({ profiles }: { profiles: Profile[] }) {
+function Roles({ profiles, currentUserId, onRemoved }: { profiles: Profile[]; currentUserId: string; onRemoved: () => void }) {
   const roles = ["admin", "rider", "passenger"] as const;
-  return <section className="roles-grid">{roles.map((role, index) => <article className="panel role-card" key={role}><span className={`role-badge role-${index}`}><Users size={20} /></span><h2>{role[0].toUpperCase() + role.slice(1)}</h2><p>Role stored and enforced through database policies.</p><div><span>{profiles.filter((p) => p.role === role).length} members</span><Badge tone={role === "admin" ? "red" : "blue"}>{role}</Badge></div></article>)}</section>;
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [message, setMessage] = useState("");
+  async function removePerson(profile: Profile) {
+    if (!window.confirm(`Remove ${profile.full_name} from DHW-inRide? Their access ends immediately. Retained trip records follow the approved retention policy.`)) return;
+    const reason = window.prompt("Reason for removal (required, 3–500 characters):")?.trim();
+    if (!reason || reason.length < 3 || reason.length > 500) { setMessage("Enter a removal reason between 3 and 500 characters."); return; }
+    const client = getSupabaseBrowserClient(); if (!client) return;
+    setBusyId(profile.id); setMessage("");
+    const { data, error } = await client.rpc("admin_remove_person", { p_user_id: profile.id, p_reason: reason });
+    if (error || data !== true) setMessage("This person could not be removed. Finish any active trip, then try again.");
+    else { setMessage(`${profile.full_name} was removed and can no longer access the system.`); onRemoved(); }
+    setBusyId(null);
+  }
+  return <div className="dashboard-stack">
+    <section className="roles-grid">{roles.map((role, index) => <article className="panel role-card" key={role}><span className={`role-badge role-${index}`}><Users size={20} /></span><h2>{role[0].toUpperCase() + role.slice(1)}</h2><p>Role stored and enforced through database policies.</p><div><span>{profiles.filter((p) => p.role === role).length} members</span><Badge tone={role === "admin" ? "red" : "blue"}>{role}</Badge></div></article>)}</section>
+    <section className="panel"><PanelHeader title="People" subtitle="Removing access is immediate; retained records follow the approved data-retention policy." />{message ? <p role="status">{message}</p> : null}<div className="desktop-table"><table><thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Phone</th><th scope="col">Action</th></tr></thead><tbody>{profiles.map((profile) => <tr key={profile.id}><td>{profile.full_name}</td><td><Badge tone={profile.role === "admin" ? "red" : "blue"}>{profile.role}</Badge></td><td>{profile.phone_number}</td><td><button className="secondary-action" disabled={profile.id === currentUserId || busyId !== null} onClick={() => removePerson(profile)}><Trash2 size={16} aria-hidden="true" />{busyId === profile.id ? "Removing…" : profile.id === currentUserId ? "Current admin" : "Remove"}</button></td></tr>)}</tbody></table></div></section>
+  </div>;
 }

@@ -142,6 +142,12 @@ fun BrandHeader(
     }
 }
 
+/** Keeps the pickup credential private while still showing entry progress. */
+fun maskedPickupPin(pin: String): String {
+    val enteredDigits = pin.take(4).count(Char::isDigit)
+    return "•".repeat(enteredDigits) + "–".repeat(4 - enteredDigits)
+}
+
 @Composable
 fun PrimaryButton(
     text: String,
@@ -312,6 +318,7 @@ private fun NativeMap(
     markers: List<MapMarker> = emptyList(),
 ) {
     var mapError by remember { mutableStateOf(false) }
+    var styleLoaded by remember { mutableStateOf(false) }
     var retryCount by remember { mutableStateOf(0) }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -328,8 +335,8 @@ private fun NativeMap(
                 cameraOptions = initialCamera,
                 // Load the style explicitly below after error listeners are registered.
                 styleUri = null,
-                // A TextureView composes above and below Compose content reliably.
-                textureView = true,
+                // SurfaceView is Mapbox's reliable, hardware-accelerated renderer.
+                textureView = false,
             ),
         ).also { view ->
             view.mapboxMap.addOnMapLoadErrorListener(object : OnMapLoadErrorListener {
@@ -342,12 +349,16 @@ private fun NativeMap(
                 val center = view.mapboxMap.cameraState.center
                 currentCameraChanged?.invoke(center.latitude(), center.longitude())
             }
-            view.mapboxMap.loadStyleUri(DEFAULT_MAPBOX_STYLE)
+            view.mapboxMap.loadStyleUri(DEFAULT_MAPBOX_STYLE) {
+                styleLoaded = true
+                mapError = false
+            }
         }
     }
 
     val markerManager = remember(mapView) { mapView.annotations.createPointAnnotationManager() }
-    LaunchedEffect(markers) {
+    LaunchedEffect(markers, styleLoaded) {
+        if (!styleLoaded) return@LaunchedEffect
         markerManager.deleteAll()
         markers.forEach { marker ->
             val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
@@ -369,7 +380,13 @@ private fun NativeMap(
         if (onCameraChanged == null) mapView.mapboxMap.setCamera(initialCamera)
     }
     LaunchedEffect(retryCount) {
-        if (retryCount > 0) mapView.mapboxMap.loadStyleUri(DEFAULT_MAPBOX_STYLE)
+        if (retryCount > 0) {
+            styleLoaded = false
+            mapView.mapboxMap.loadStyleUri(DEFAULT_MAPBOX_STYLE) {
+                styleLoaded = true
+                mapError = false
+            }
+        }
     }
     Box(modifier = modifier) {
         AndroidView(modifier = Modifier.fillMaxSize(), factory = { mapView })

@@ -140,4 +140,5 @@ data class PilotServiceStatus(
     val service24x7: Boolean = false,
     val pricingMode: PricingMode = PricingMode.FLAT_PILOT,
     val minimumFareZmw: Int = 2000,
+    val dispatchRadiusMeters: Int = 0,
 )

@@ -259,6 +259,7 @@ fun PassengerApp(viewModel: PassengerViewModel, authRepository: AuthRepository) 
                         onBook = { viewModel.requestRide() },
                     )
                     PassengerNavScreen.Finding -> FindingScreen(
+                        dispatchRadiusMeters = uiState.dispatchRadiusMeters,
                         onCancel = { viewModel.cancelRequest() },
                     )
                     PassengerNavScreen.Confirmed -> ConfirmedScreen(
@@ -393,11 +394,17 @@ private fun EstimateScreen(
     }
 }
 
+internal fun dispatchRadiusLabel(radiusMeters: Int): String {
+    require(radiusMeters > 0) { "Dispatch radius must be positive." }
+    return "${radiusMeters} m"
+}
+
 @Composable
-private fun FindingScreen(onCancel: () -> Unit) {
+private fun FindingScreen(dispatchRadiusMeters: Int, onCancel: () -> Unit) {
+    val radius = dispatchRadiusMeters.takeIf { it > 0 }?.let(::dispatchRadiusLabel)
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            LiveMap(Modifier.fillMaxSize(), label = "Searching nearby")
+            LiveMap(Modifier.fillMaxSize(), label = radius?.let { "Searching within $it" } ?: "Searching nearby")
             Surface(
                 modifier = Modifier.align(Alignment.Center),
                 shape = CircleShape,
@@ -411,7 +418,8 @@ private fun FindingScreen(onCancel: () -> Unit) {
         }
         Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                "Notifying nearby riders in Chongwe. Rides operate 24/7, but rider availability may vary; requests can remain pending until a rider accepts.",
+                radius?.let { "Notifying online riders within $it of your pickup. Requests can remain pending until a nearby rider accepts." }
+                    ?: "Notifying online riders near your pickup. Requests can remain pending until a nearby rider accepts.",
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = TextAlign.Center,
                 color = DhwNavy,

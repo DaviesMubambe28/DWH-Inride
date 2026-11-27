@@ -293,11 +293,17 @@ class SupabaseTripRepository(
     override fun observeAvailableTrips(): Flow<List<Trip>> = flow {
         val channel = client.channel("rider-available-trips")
         val changes = channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "trips" }
+        val pollingFallback = flow {
+            while (true) {
+                delay(3_000)
+                emit(Unit)
+            }
+        }
         try {
             channel.subscribe(blockUntilSubscribed = true)
             refreshRiderTrips()
             emit(_availableRequests.value)
-            changes.collect {
+            merge(changes.map { Unit }, pollingFallback).collect {
                 refreshRiderTrips()
                 emit(_availableRequests.value)
             }
@@ -611,6 +617,7 @@ class SupabaseTripRepository(
 
     override suspend fun getPilotServiceStatus(): PilotServiceStatus {
         val status = client.postgrest.rpc("pilot_service_status").decodeAs<DbPilotServiceStatus>()
+        val dispatchRadiusMeters = client.postgrest.rpc("pilot_dispatch_radius_meters").decodeAs<Int>()
         return PilotServiceStatus(
             available = status.available,
             message = status.message,
@@ -618,6 +625,7 @@ class SupabaseTripRepository(
             service24x7 = status.service24x7,
             pricingMode = PricingMode.fromServer(status.pricingMode),
             minimumFareZmw = status.minimumFareZmw ?: 2000,
+            dispatchRadiusMeters = dispatchRadiusMeters,
         )
     }
 

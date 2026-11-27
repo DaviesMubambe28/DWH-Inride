@@ -2,6 +2,9 @@
   "name": "dhw-inride",
   "private": true,
   "type": "module",
+  "scripts": {
+    "test:db": "supabase db test --local supabase/tests/database"
+  },
   "devDependencies": {
     "supabase": "2.121.0"
   }
